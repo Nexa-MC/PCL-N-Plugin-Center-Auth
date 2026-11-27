@@ -5,7 +5,7 @@ import { developerConditions,fetchGithubDeveloperProfile } from '../src/develope
 const now=Date.parse('2026-10-23T12:00:00Z');
 const row={account_created_at:'2023-10-23T12:00:00Z',followers:500,org_member:0,qualifying_repository:null,checked_at:new Date(now).toISOString()};
 const payload=(repos=[],extra={})=>({data:{viewer:{id:'viewer-node',databaseId:123,createdAt:'2020-01-01T00:00:00Z',followers:{totalCount:501},repositories:{nodes:repos,pageInfo:{hasNextPage:false,endCursor:null}},...extra},organization:{viewerIsAMember:true}}});
-const repo=(stars=10000,language='TypeScript')=>({nameWithOwner:'owner/project',url:'https://github.com/owner/project',owner:{id:'viewer-node'},stargazerCount:stars,primaryLanguage:language===null?null:{name:language}});
+const repo=(stars=1000,language='TypeScript')=>({nameWithOwner:'owner/project',url:'https://github.com/owner/project',owner:{id:'viewer-node'},stargazerCount:stars,primaryLanguage:language===null?null:{name:language}});
 
 test('age and follower comparisons are strict and trusted developers need three of six conditions',()=>{
   assert.equal(developerConditions(row,now).verifiedCount,0);
@@ -19,8 +19,8 @@ test('age and follower comparisons are strict and trusted developers need three 
   assert.equal(developerConditions(leap,Date.parse('2023-02-28T12:00:00Z')).conditions[1].met,false);
 });
 
-test('GitHub facts require the OAuth viewer ID, owned repositories, 10k stars and an identified non-Markdown primary language',async()=>{
-  for(const [repository,expected] of [[repo(),true],[repo(9999),false],[repo(10000,'Markdown'),false],[repo(10000,null),false]]){
+test('GitHub facts require the OAuth viewer ID, owned repositories, 1k stars and an identified non-Markdown primary language',async()=>{
+  for(const [repository,expected] of [[repo(),true],[repo(999),false],[repo(1000,'Markdown'),false],[repo(1000,null),false]]){
     const facts=await fetchGithubDeveloperProfile('123','fixture-token',async(url,init)=>{
       assert.equal(url,'https://api.github.com/graphql'); assert.equal(init.redirect,'manual');
       assert.equal(init.headers.authorization,'Bearer fixture-token');
@@ -37,7 +37,7 @@ test('GitHub facts require the OAuth viewer ID, owned repositories, 10k stars an
 test('qualifying repositories beyond the first page are considered without following supplied URLs',async()=>{
   let calls=0;
   const facts=await fetchGithubDeveloperProfile('123','fixture-token',async(_url,init)=>{
-    calls++;const result=payload(calls===1?[repo(10001,'Markdown')]:[repo()]);
+    calls++;const result=payload(calls===1?[repo(1001,'Markdown')]:[repo()]);
     if(calls===1)result.data.viewer.repositories.pageInfo={hasNextPage:true,endCursor:'cursor-from-github'};
     else assert.equal(JSON.parse(init.body).variables.after,'cursor-from-github');
     return Response.json(result);

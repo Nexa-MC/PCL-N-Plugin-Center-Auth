@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+const MIN_REPOSITORY_STARS = 1000;
 const FRESH_MS = 86400000;
 const QUERY = `query DeveloperEligibility($after:String) {
   viewer { id databaseId login createdAt followers { totalCount }
@@ -35,9 +36,9 @@ export async function fetchGithubDeveloperProfile(subject, token, fetcher = fetc
     for (const repo of repos.nodes) {
       if (!repo || repo.owner?.id !== viewer.id || !Number.isSafeInteger(repo.stargazerCount) || repo.stargazerCount < 0 || repo.stargazerCount > previousStars || !/^[\w.-]+\/[\w.-]+$/.test(repo.nameWithOwner) || repo.url !== 'https://github.com/' + repo.nameWithOwner || !(repo.primaryLanguage === null || typeof repo.primaryLanguage?.name === 'string')) fail(502, 'GitHub开发者仓库资料无效');
       previousStars = repo.stargazerCount;
-      if (repo.stargazerCount >= 10000 && repo.primaryLanguage?.name && repo.primaryLanguage.name.toLowerCase() !== 'markdown') facts.qualifyingRepository ??= repo.nameWithOwner;
+      if (repo.stargazerCount >= MIN_REPOSITORY_STARS && repo.primaryLanguage?.name && repo.primaryLanguage.name.toLowerCase() !== 'markdown') facts.qualifyingRepository ??= repo.nameWithOwner;
     }
-    if (facts.qualifyingRepository || !repos.pageInfo.hasNextPage || repos.nodes.at(-1)?.stargazerCount < 10000) return facts;
+    if (facts.qualifyingRepository || !repos.pageInfo.hasNextPage || repos.nodes.at(-1)?.stargazerCount < MIN_REPOSITORY_STARS) return facts;
     if (!repos.nodes.length || typeof repos.pageInfo.endCursor !== 'string' || !repos.pageInfo.endCursor || repos.pageInfo.endCursor === after) fail(502, 'GitHub开发者仓库分页无效');
     after = repos.pageInfo.endCursor;
   }
@@ -68,7 +69,7 @@ export function developerConditions(row, now = Date.now(), kind = 'developer') {
   const conditions = [
     { id: 'core', label: 'NexaCL核心贡献者（管理员审核）', met: Boolean(row?.core_verified_at), value: null },
     { id: 'account-age', label: 'GitHub账号注册超过3年', met: fresh && now > anniversary.getTime(), value: row?.account_created_at ?? null },
-    { id: 'repository', label: '拥有至少10000 Star且主要语言不是Markdown的仓库', met: fresh && Boolean(row?.qualifying_repository), value: fresh ? row?.qualifying_repository ?? null : null },
+    { id: 'repository', label: `拥有至少${MIN_REPOSITORY_STARS} Star且主要语言不是Markdown的仓库`, met: fresh && Boolean(row?.qualifying_repository), value: fresh ? row?.qualifying_repository ?? null : null },
     { id: 'followers', label: 'GitHub关注者超过500人', met: fresh && row.followers > 500, value: fresh ? row?.followers ?? null : null },
     { id: 'organization', label: 'Nexa-MC组织成员', met: fresh && row.org_member === 1, value: null }
   ];
