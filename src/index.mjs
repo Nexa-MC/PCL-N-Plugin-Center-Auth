@@ -73,6 +73,13 @@ const serviceAuth = (request, env) => {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
   if (!env.SERVICE_TOKEN || token !== env.SERVICE_TOKEN) fail(401, '服务凭据无效');
 };
+// nexa-online 只需按 id / 用户 ID 查公开身份：使用独立的 ONLINE_SERVICE_TOKEN，
+// 该凭据不能访问其他内部接口。
+const publicIdentityAuth = (request, env) => {
+  const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
+  if (env.ONLINE_SERVICE_TOKEN && token === env.ONLINE_SERVICE_TOKEN) return;
+  serviceAuth(request, env);
+};
 async function rateLimit(env, key, limit, windowMs, message) {
   const now = Date.now();
   const row = await env.DB.prepare('INSERT INTO rate_limits(key,count,expires) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN expires<=? THEN 1 ELSE count+1 END,expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END RETURNING count').bind(key, now + windowMs, now, now).first();
@@ -821,7 +828,7 @@ export default {
         return json(env, result, result.created ? 201 : 200, { location: '/api/v1/launcher/activity-events/' + result.event.id });
       }
       if(path==='/internal/v1/store/public-identities'){
-        if(env.STORE_ACCOUNT_SOURCE_ENABLED!=='true')fail(503,'账户持续同步来源尚未启用');serviceAuth(request,env);if(request.method!=='POST')fail(405,'方法不支持');
+        if(env.STORE_ACCOUNT_SOURCE_ENABLED!=='true')fail(503,'账户持续同步来源尚未启用');publicIdentityAuth(request,env);if(request.method!=='POST')fail(405,'方法不支持');
         const input=await body(request,16384),ids=input?.ids||[],uids=input?.uids||[],includeProfile=input?.includeProfile===true;
         if(includeProfile&&ids.length+uids.length!==1)fail(400,'详细公开资料一次仅查询一个账户');
         if(!Array.isArray(ids)||!Array.isArray(uids)||ids.length+uids.length<1||ids.length+uids.length>50||ids.some(id=>typeof id!=='string'||!id||id.length>200)||uids.some(uid=>typeof uid!=='string'||!normalizeHandle(uid)))fail(400,'公开身份查询无效');
